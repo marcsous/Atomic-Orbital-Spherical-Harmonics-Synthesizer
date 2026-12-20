@@ -85,6 +85,7 @@
       border: 1px solid #334155;
       cursor: grab;
       max-width: 100%;
+      touch-action: none;
     }
     canvas:active { cursor: grabbing; }
     .legend {
@@ -190,7 +191,6 @@
   <div id="orbitalContainer"></div>
 
   <script>
-    // --- AUDIO ENGINE ---
     let audioCtx = null;
     let activeNodes = [];
     let activeBtn = null;
@@ -321,159 +321,175 @@
       statusText.textContent = `Playing ${name} (n=${n}, l=${l}, ml=${ml}, radial nodes=${radialNodes}) at ${f0} Hz.`;
     }
 
-    // --- 3D SPHERICAL HARMONIC MATH & CANVAS RENDERER ---
     const canvas = document.getElementById('harmCanvas');
     const ctx = canvas.getContext('2d');
     let meshPoints = [];
     let rotX = 0.45;
     let rotY = 0.6;
     let isDragging = false;
-    let lastMouseX = 0, lastMouseY = 0;
-    // Associated Legendre Polynomial P_l^m(x) for l = 0..4, m >= 0
-function legendreP(l, m, x) {
-let pmm = 1.0;
-if (m > 0) {
-const somx2 = Math.sqrt(Math.max(0, (1.0 - x) * (1.0 + x)));
-let fact = 1.0;
-for (let i = 1; i <= m; i++) {
-pmm *= -fact * somx2;
-fact += 2.0;
-}
-}
-if (l === m) return pmm;
-let pmmp1 = x * (2 * m + 1) * pmm;
-if (l === m + 1) return pmmp1;
-let pll = 0;
-for (let ll = m + 2; ll <= l; ll++) {
-pll = (x * (2 * ll - 1) * pmmp1 - (ll + m - 1) * pmm) / (ll - m);
-pmm = pmmp1;
-pmmp1 = pll;
-}
-return pll;
-}
-function factorial(n) {
-let res = 1;
-for (let i = 2; i <= n; i++) res *= i;
-return res;
-}
-// Real Spherical Harmonic Y_l^m(theta, phi)
-function realSphericalHarmonic(l, ml, theta, phi) {
-const m = Math.abs(ml);
-const norm = Math.sqrt(((2 * l + 1) / (4 * Math.PI)) * (factorial(l - m) / factorial(l + m)));
-const p = legendreP(l, m, Math.cos(theta));
-if (ml === 0) return norm * p;
-const sqrt2 = Math.SQRT2;
-if (ml > 0) return sqrt2 * norm * p * Math.cos(m * phi);
-return sqrt2 * norm * p * Math.sin(m * phi);
-}
-function buildHarmonicMesh(l, ml) {
-meshPoints = [];
-const thetaSteps = 34;
-const phiSteps = 56;
-let maxVal = 0.0001;
-const raw = [];
-for (let i = 0; i <= thetaSteps; i++) {
-const theta = (i / thetaSteps) * Math.PI;
-for (let j = 0; j < phiSteps; j++) {
-const phi = (j / phiSteps) * 2 * Math.PI;
-const val = realSphericalHarmonic(l, ml, theta, phi);
-if (Math.abs(val) > maxVal) maxVal = Math.abs(val);
-raw.push({ theta, phi, val });
-}
-}
-raw.forEach(pt => {
-const r = (Math.abs(pt.val) / maxVal) * 95;
-// Convert spherical to 3D Cartesian (z is vertical axis in physics)
-const x = r * Math.sin(pt.theta) * Math.cos(pt.phi);
-const y = r * Math.cos(pt.theta);
-const z = r * Math.sin(pt.theta) * Math.sin(pt.phi);
-meshPoints.push({ x, y, z, sign: pt.val >= 0 ? 1 : -1 });
-});
-}
-canvas.addEventListener('mousedown', e => {
-isDragging = true;
-lastMouseX = e.clientX;
-lastMouseY = e.clientY;
-});
-window.addEventListener('mouseup', () => isDragging = false);
-window.addEventListener('mousemove', e => {
-if (!isDragging) return;
-rotY += (e.clientX - lastMouseX) * 0.01;
-rotX += (e.clientY - lastMouseY) * 0.01;
-lastMouseX = e.clientX;
-lastMouseY = e.clientY;
-});
-function renderLoop() {
-ctx.clearRect(0, 0, canvas.width, canvas.height);
-if (!isDragging) rotY += 0.012;
-const cx = canvas.width / 2;
-const cy = canvas.height / 2;
-const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-// Project 3D points and sort back-to-front
-const projected = meshPoints.map(p => {
-// Rotate around Y
-const x1 = p.x * cosY - p.z * sinY;
-const z1 = p.z * cosY + p.x * sinY;
-// Rotate around X
-const y2 = p.y * cosX - z1 * sinX;
-const z2 = z1 * cosX + p.y * sinX;
-const scale = 260 / (260 + z2);
-return {
-px: cx + x1 * scale,
-py: cy - y2 * scale,
-z: z2,
-sign: p.sign,
-scale
-};
-});
-projected.sort((a, b) => b.z - a.z);
-// Draw subtle coordinate axes
-ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-ctx.lineWidth = 1;
-ctx.beginPath();
-ctx.moveTo(cx - 110, cy); ctx.lineTo(cx + 110, cy);
-ctx.moveTo(cx, cy - 110); ctx.lineTo(cx, cy + 110);
-ctx.stroke();
-// Draw spherical harmonic surface points
-projected.forEach(pt => {
-const alpha = Math.max(0.18, Math.min(0.95, (120 - pt.z) / 200));
-ctx.fillStyle = pt.sign > 0
-? rgba(56, 189, 248, ${alpha})
-: rgba(245, 158, 11, ${alpha});
-ctx.beginPath();
-ctx.arc(pt.px, pt.py, 2.1 * pt.scale, 0, Math.PI * 2);
-ctx.fill();
-});
-requestAnimationFrame(renderLoop);
-}
-// Initialize default 1s shape and build UI buttons
-buildHarmonicMesh(0, 0);
-renderLoop();
-for (let n = 1; n <= 5; n++) {
-const section = document.createElement('div');
-section.className = 'shell-section';
-const title = document.createElement('div');
-title.className = 'shell-title';
-title.textContent = Shell n = ${n};
-section.appendChild(title);
-for (let l = 0; l < n; l++) {
-const row = document.createElement('div');
-row.className = 'subshell-row';
-const subLabel = document.createElement('div');
-subLabel.className = 'subshell-label';
-subLabel.textContent = ${n}${subshellNames[l]};
-row.appendChild(subLabel);
-magneticOrbitals[l].forEach(orb => {
-const fullName = ${n}${orb.label};
-const btn = document.createElement('button');
-btn.className = 'orb-btn';
-btn.textContent = fullName;
-btn.addEventListener('click', () => playOrbital(n, l, orb.ml, fullName, btn));
-row.appendChild(btn);
-});
-section.appendChild(row);
-}
-container.appendChild(section);
-}
+    let lastMouseX = 0;
+    let lastMouseY = 0;
 
+    function legendreP(l, m, x) {
+      let pmm = 1.0;
+      if (m > 0) {
+        const somx2 = Math.sqrt(Math.max(0, (1.0 - x) * (1.0 + x)));
+        let fact = 1.0;
+        for (let i = 1; i <= m; i++) {
+          pmm *= -fact * somx2;
+          fact += 2.0;
+        }
+      }
+      if (l === m) return pmm;
+      let pmmp1 = x * (2 * m + 1) * pmm;
+      if (l === m + 1) return pmmp1;
+      let pll = 0;
+      for (let ll = m + 2; ll <= l; ll++) {
+        pll = (x * (2 * ll - 1) * pmmp1 - (ll + m - 1) * pmm) / (ll - m);
+        pmm = pmmp1;
+        pmmp1 = pll;
+      }
+      return pll;
+    }
+
+    function factorial(n) {
+      let res = 1;
+      for (let i = 2; i <= n; i++) res *= i;
+      return res;
+    }
+
+    function realSphericalHarmonic(l, ml, theta, phi) {
+      const m = Math.abs(ml);
+      const norm = Math.sqrt(((2 * l + 1) / (4 * Math.PI)) * (factorial(l - m) / factorial(l + m)));
+      const p = legendreP(l, m, Math.cos(theta));
+      if (ml === 0) return norm * p;
+      const sqrt2 = Math.SQRT2;
+      if (ml > 0) return sqrt2 * norm * p * Math.cos(m * phi);
+      return sqrt2 * norm * p * Math.sin(m * phi);
+    }
+
+    function buildHarmonicMesh(l, ml) {
+      meshPoints = [];
+      const thetaSteps = 34;
+      const phiSteps = 56;
+      let maxVal = 0.0001;
+
+      const raw = [];
+      for (let i = 0; i <= thetaSteps; i++) {
+        const theta = (i / thetaSteps) * Math.PI;
+        for (let j = 0; j < phiSteps; j++) {
+          const phi = (j / phiSteps) * 2 * Math.PI;
+          const val = realSphericalHarmonic(l, ml, theta, phi);
+          if (Math.abs(val) > maxVal) maxVal = Math.abs(val);
+          raw.push({ theta, phi, val });
+        }
+      }
+
+      raw.forEach(pt => {
+        const r = (Math.abs(pt.val) / maxVal) * 95;
+        const x = r * Math.sin(pt.theta) * Math.cos(pt.phi);
+        const y = r * Math.cos(pt.theta);
+        const z = r * Math.sin(pt.theta) * Math.sin(pt.phi);
+        meshPoints.push({ x, y, z, sign: pt.val >= 0 ? 1 : -1 });
+      });
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      isDragging = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      rotY += (e.clientX - lastMouseX) * 0.01;
+      rotX += (e.clientY - lastMouseY) * 0.01;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+
+    function renderLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!isDragging) rotY += 0.012;
+
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+
+      const projected = meshPoints.map(p => {
+        const x1 = p.x * cosY - p.z * sinY;
+        const z1 = p.z * cosY + p.x * sinY;
+        const y2 = p.y * cosX - z1 * sinX;
+        const z2 = z1 * cosX + p.y * sinX;
+
+        const scale = 260 / (260 + z2);
+        return {
+          px: cx + x1 * scale,
+          py: cy - y2 * scale,
+          z: z2,
+          sign: p.sign,
+          scale
+        };
+      });
+
+      projected.sort((a, b) => b.z - a.z);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - 110, cy); ctx.lineTo(cx + 110, cy);
+      ctx.moveTo(cx, cy - 110); ctx.lineTo(cx, cy + 110);
+      ctx.stroke();
+
+      projected.forEach(pt => {
+        const alpha = Math.max(0.18, Math.min(0.95, (120 - pt.z) / 200));
+        ctx.fillStyle = pt.sign > 0
+          ? `rgba(56, 189, 248, ${alpha})`
+          : `rgba(245, 158, 11, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(pt.px, pt.py, 2.1 * pt.scale, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    buildHarmonicMesh(0, 0);
+    renderLoop();
+
+    for (let n = 1; n <= 5; n++) {
+      const section = document.createElement('div');
+      section.className = 'shell-section';
+
+      const title = document.createElement('div');
+      title.className = 'shell-title';
+      title.textContent = `Shell n = ${n}`;
+      section.appendChild(title);
+
+      for (let l = 0; l < n; l++) {
+        const row = document.createElement('div');
+        row.className = 'subshell-row';
+
+        const subLabel = document.createElement('div');
+        subLabel.className = 'subshell-label';
+        subLabel.textContent = `${n}${subshellNames[l]}`;
+        row.appendChild(subLabel);
+
+        magneticOrbitals[l].forEach(orb => {
+          const fullName = `${n}${orb.label}`;
+          const btn = document.createElement('button');
+          btn.className = 'orb-btn';
+          btn.textContent = fullName;
+          btn.addEventListener('click', () => playOrbital(n, l, orb.ml, fullName, btn));
+          row.appendChild(btn);
+        });
+
+        section.appendChild(row);
+      }
+
+      container.appendChild(section);
+    }
+  </script>
+</body>
+</html>
