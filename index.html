@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atomic Orbital Spherical Harmonics Synthesizer</title>
+  <title>Atomic Orbital Spherical Harmonics Synthesizer & 3D Visualizer</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -18,36 +18,92 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      max-width: 960px;
+      max-width: 1100px;
       margin: 0 auto;
-      padding: 2rem 1rem;
+      padding: 1.5rem 1rem;
       line-height: 1.5;
     }
-    h1 { margin-bottom: 0.25rem; font-size: 1.75rem; }
-    p.subtitle { color: var(--muted); margin-top: 0; margin-bottom: 1.5rem; }
+    h1 { margin-bottom: 0.25rem; font-size: 1.65rem; }
+    p.subtitle { color: var(--muted); margin-top: 0; margin-bottom: 1.25rem; }
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 820px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
     .controls {
       display: flex;
-      flex-wrap: wrap;
-      gap: 1.5rem;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1rem;
       background: var(--card);
-      padding: 1rem 1.25rem;
+      padding: 1.25rem;
       border-radius: 10px;
-      margin-bottom: 1.5rem;
+    }
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
       align-items: center;
     }
-    .control-group { display: flex; flex-direction: column; gap: 0.25rem; }
+    .control-group { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; min-width: 180px; }
     label { font-size: 0.85rem; color: var(--muted); }
+    select, input[type="range"] { width: 100%; }
+    select {
+      padding: 0.45rem;
+      border-radius: 6px;
+      background: #334155;
+      color: white;
+      border: 1px solid #475569;
+    }
     button.stop-btn {
       background: #ef4444;
       color: white;
       border: none;
-      padding: 0.6rem 1.2rem;
+      padding: 0.65rem 1.25rem;
       border-radius: 6px;
       font-weight: 600;
       cursor: pointer;
-      margin-left: auto;
+      align-self: flex-start;
     }
     button.stop-btn:hover { background: #dc2626; }
+    .visualizer-card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      background: #090d16;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      cursor: grab;
+      max-width: 100%;
+    }
+    canvas:active { cursor: grabbing; }
+    .legend {
+      display: flex;
+      gap: 1rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.5rem;
+    }
+    .dot-pos { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; margin-right: 4px; }
+    .dot-neg { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; margin-right: 4px; }
+    .status {
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      background: #0f172a;
+      padding: 0.65rem 0.9rem;
+      border-radius: 6px;
+      border-left: 3px solid var(--accent);
+    }
     .shell-section {
       background: var(--card);
       padding: 1rem 1.25rem;
@@ -90,39 +146,51 @@
       font-weight: 700;
       border-color: #4ade80;
     }
-    .status {
-      margin-top: 1rem;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
   </style>
 </head>
 <body>
 
   <h1>Atomic Orbital Spherical Harmonics Synthesizer</h1>
-  <p class="subtitle">Sonification of hydrogenic orbitals (n = 1 to 5) with constant fundamental pitch across shells.</p>
+  <p class="subtitle">Real-time 3D spherical harmonic rendering and Web Audio synthesis for hydrogenic orbitals (n = 1 to 5).</p>
 
-  <div class="controls">
-    <div class="control-group">
-      <label for="baseFreq">Base Fundamental Frequency: <span id="freqVal">220</span> Hz</label>
-      <input type="range" id="baseFreq" min="110" max="440" step="1" value="220" />
+  <div class="top-grid">
+    <div class="controls">
+      <div class="control-row">
+        <div class="control-group">
+          <label for="baseFreq">Base Fundamental Frequency: <span id="freqVal">220</span> Hz</label>
+          <input type="range" id="baseFreq" min="110" max="440" step="1" value="220" />
+        </div>
+
+        <div class="control-group">
+          <label for="modeSelect">Synthesis Mode</label>
+          <select id="modeSelect">
+            <option value="blended">Blended Spherical Harmonics (Angular + Radial)</option>
+            <option value="pure">Pure Fundamental Only (1f Sine Wave)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="status" id="statusText">Click any orbital below to render its 3D spherical harmonic and play its audio.</div>
+
+      <div class="control-row">
+        <button class="stop-btn" id="stopBtn">Stop Audio</button>
+        <span style="font-size: 0.82rem; color: var(--muted);">Tip: Drag the 3D shape to rotate manually.</span>
+      </div>
     </div>
 
-    <div class="control-group">
-      <label for="modeSelect">Synthesis Mode</label>
-      <select id="modeSelect" style="padding: 0.4rem; border-radius: 6px; background: #334155; color: white; border: 1px solid #475569;">
-        <option value="blended">Blended Spherical Harmonics (Angular + Radial Nodes)</option>
-        <option value="pure">Pure Fundamental Only (1f Sine Wave)</option>
-      </select>
+    <div class="visualizer-card">
+      <canvas id="harmCanvas" width="310" height="250"></canvas>
+      <div class="legend">
+        <span><i class="dot-pos"></i>Positive Phase (+Y)</span>
+        <span><i class="dot-neg"></i>Negative Phase (-Y)</span>
+      </div>
     </div>
-
-    <button class="stop-btn" id="stopBtn">Stop Audio</button>
   </div>
 
   <div id="orbitalContainer"></div>
-  <div class="status" id="statusText">Click any orbital button to synthesize its harmonic profile.</div>
 
   <script>
+    // --- AUDIO ENGINE ---
     let audioCtx = null;
     let activeNodes = [];
     let activeBtn = null;
@@ -156,7 +224,7 @@
         { label: 'gxz³', ml: 1 },
         { label: 'gyz³', ml: -1 },
         { label: 'gz²(x²-y²)', ml: 2 },
-        { label: 'gxy z²', ml: -2 },
+        { label: 'gxyz²', ml: -2 },
         { label: 'gxz(x²-3y²)', ml: 3 },
         { label: 'gyz(3x²-y²)', ml: -3 },
         { label: 'g(x⁴-6x²y²+y⁴)', ml: 4 },
@@ -184,13 +252,15 @@
         activeBtn.classList.remove('playing');
         activeBtn = null;
       }
-      statusText.textContent = 'Audio stopped.';
+      statusText.textContent = 'Audio stopped (3D harmonic still visible).';
     }
 
     document.getElementById('stopBtn').addEventListener('click', stopAudio);
 
     function playOrbital(n, l, ml, name, btn) {
       stopAudio();
+      buildHarmonicMesh(l, ml);
+
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       }
@@ -201,22 +271,20 @@
       const f0 = parseFloat(baseFreqInput.value);
       const mode = modeSelect.value;
       const radialNodes = n - l - 1;
+
       const masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
       masterGain.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.08);
       masterGain.connect(audioCtx.destination);
 
-      // Stereo pan derived from magnetic quantum number ml orientation
       const panner = audioCtx.createStereoPanner();
       const maxL = Math.max(1, l);
       panner.pan.setValueAtTime((ml / maxL) * 0.75, audioCtx.currentTime);
       panner.connect(masterGain);
 
-      // Build partials: fundamental + angular harmonics (l) + radial node partials
       const partials = [{ ratio: 1, amp: 1.0 }];
 
       if (mode === 'blended') {
-        // Angular momentum overtones (1 to l)
         for (let k = 1; k <= l; k++) {
           const detune = ml * 0.003 * k;
           partials.push({
@@ -224,7 +292,6 @@
             amp: 0.45 / k
           });
         }
-        // Subtle high-order shimmer for radial nodes (n - l - 1)
         for (let r = 1; r <= radialNodes; r++) {
           partials.push({
             ratio: 1 + (l + r + 1) * 0.5,
@@ -251,42 +318,15 @@
       activeNodes.push(panner, masterGain);
       btn.classList.add('playing');
       activeBtn = btn;
-      statusText.textContent = `Playing ${name} (n=${n}, l=${l}, ml=${ml}, radial nodes=${radialNodes}) at ${f0} Hz fundamental.`;
+      statusText.textContent = `Playing ${name} (n=${n}, l=${l}, ml=${ml}, radial nodes=${radialNodes}) at ${f0} Hz.`;
     }
 
-    // Build UI for shells n=1 to n=5
-    for (let n = 1; n <= 5; n++) {
-      const section = document.createElement('div');
-      section.className = 'shell-section';
+    // --- 3D SPHERICAL HARMONIC MATH & CANVAS RENDERER ---
+    const canvas = document.getElementById('harmCanvas');
+    const ctx = canvas.getContext('2d');
+    let meshPoints = [];
+    let rotX = 0.45;
+    let rotY = 0.6;
+    let isDragging = false;
+    let lastMouseX = 0, lastMouseY = 0;
 
-      const title = document.createElement('div');
-      title.className = 'shell-title';
-      title.textContent = `Shell n = ${n}`;
-      section.appendChild(title);
-
-      for (let l = 0; l < n; l++) {
-        const row = document.createElement('div');
-        row.className = 'subshell-row';
-
-        const subLabel = document.createElement('div');
-        subLabel.className = 'subshell-label';
-        subLabel.textContent = `${n}${subshellNames[l]}`;
-        row.appendChild(subLabel);
-
-        magneticOrbitals[l].forEach(orb => {
-          const fullName = `${n}${orb.label}`;
-          const btn = document.createElement('button');
-          btn.className = 'orb-btn';
-          btn.textContent = fullName;
-          btn.addEventListener('click', () => playOrbital(n, l, orb.ml, fullName, btn));
-          row.appendChild(btn);
-        });
-
-        section.appendChild(row);
-      }
-
-      container.appendChild(section);
-    }
-  </script>
-</body>
-</html>
