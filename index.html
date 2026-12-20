@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atomic Orbital Spherical Harmonics Synthesizer & 3D Visualizer</title>
+  <title>Atomic Orbital Spherical Harmonics Synthesizer & WebGL 3D Visualizer (n = 1 to 6)</title>
   <style>
     :root {
       --bg: #080d1a;
@@ -20,7 +20,7 @@
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      max-width: 1160px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 1.5rem 1rem 3rem;
       line-height: 1.5;
@@ -29,22 +29,27 @@
     p.subtitle { color: var(--muted); margin: 0 0 1.25rem; font-size: 0.95rem; }
     .top-grid {
       display: grid;
-      grid-template-columns: 1fr 420px;
+      grid-template-columns: 1fr 440px;
       gap: 1.25rem;
       margin-bottom: 1.25rem;
+      position: sticky;
+      top: 0.75rem;
+      z-index: 20;
     }
-    @media (max-width: 900px) {
-      .top-grid { grid-template-columns: 1fr; }
+    @media (max-width: 920px) {
+      .top-grid { grid-template-columns: 1fr; position: static; }
     }
     .controls {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 1rem;
-      background: var(--card);
+      background: rgba(17, 24, 39, 0.96);
+      backdrop-filter: blur(8px);
       padding: 1.25rem;
       border-radius: 12px;
       border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     }
     .control-row {
       display: flex;
@@ -54,20 +59,12 @@
     }
     .control-group { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; min-width: 190px; }
     label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
-    select, input[type="range"] { width: 100%; }
-    select {
-      padding: 0.5rem 0.6rem;
-      border-radius: 8px;
-      background: #1e293b;
-      color: white;
-      border: 1px solid #334155;
-      font-size: 0.88rem;
-    }
+    input[type="range"] { width: 100%; }
     .checkbox-label {
       display: flex;
       align-items: center;
-      gap: 0.55rem;
-      font-size: 0.88rem;
+      gap: 0.5rem;
+      font-size: 0.85rem;
       color: var(--text);
       cursor: pointer;
       user-select: none;
@@ -83,8 +80,21 @@
       transition: background 0.15s;
     }
     button.stop-btn:hover { background: #dc2626; }
+    button.reset-btn {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      padding: 0.65rem 1rem;
+      border-radius: 8px;
+      font-weight: 500;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.15s;
+    }
+    button.reset-btn:hover { background: #334155; border-color: var(--accent); }
     .visualizer-card {
-      background: var(--card);
+      background: rgba(17, 24, 39, 0.96);
+      backdrop-filter: blur(8px);
       border-radius: 12px;
       padding: 0.9rem;
       border: 1px solid var(--border);
@@ -93,15 +103,39 @@
       align-items: center;
       justify-content: center;
       gap: 0.65rem;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 400px;
+      height: 320px;
+      max-width: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: #070c18;
     }
     canvas {
-      background: radial-gradient(circle at center, #0f172a 0%, #050811 100%);
-      border-radius: 10px;
-      border: 1px solid #1e293b;
-      max-width: 100%;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
     }
-    #harmCanvas { cursor: grab; touch-action: none; }
-    #harmCanvas:active { cursor: grabbing; }
+    canvas:active { cursor: grabbing; }
+    .axis-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .axis-label {
+      position: absolute;
+      color: rgba(148, 163, 184, 0.82);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .axis-x { right: 10px; top: 50%; transform: translateY(-50%); }
+    .axis-z { left: 50%; top: 8px; transform: translateX(-50%); }
     .legend {
       display: flex;
       gap: 1.2rem;
@@ -135,16 +169,25 @@
       border: 1px solid var(--border);
       margin-bottom: 1rem;
     }
+    .shell-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 0.75rem;
+    }
     .shell-title {
       font-weight: 700;
-      margin-bottom: 0.75rem;
       color: var(--accent);
       font-size: 1.05rem;
+    }
+    .shell-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
     }
     .subshell-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: 0.45rem;
       margin-bottom: 0.55rem;
       align-items: center;
     }
@@ -158,10 +201,10 @@
       background: #1e293b;
       color: var(--text);
       border: 1px solid #334155;
-      padding: 0.42rem 0.75rem;
+      padding: 0.4rem 0.7rem;
       border-radius: 7px;
       cursor: pointer;
-      font-size: 0.85rem;
+      font-size: 0.83rem;
       transition: all 0.15s;
     }
     .orb-btn:hover { background: var(--accent-hover); border-color: var(--accent); }
@@ -177,64 +220,59 @@
 <body>
 
   <h1>Atomic Orbital Spherical Harmonics Synthesizer</h1>
-  <p class="subtitle">3D shaded spherical harmonic surface rendering and coupled Web Audio synthesis for hydrogenic orbitals (n = 1 to 5).</p>
+  <p class="subtitle">GPU-accelerated WebGL smooth-shaded 3D nested spherical harmonics coupled to Web Audio synthesis for all 91 hydrogenic orbitals (n = 1 to 6, s through h).</p>
 
   <div class="top-grid">
     <div class="controls">
       <div class="control-row">
         <div class="control-group">
-          <label for="baseFreq">Base Fundamental Frequency: <span id="freqVal">220</span> Hz</label>
+          <label for="baseFreq">Base Fundamental Frequency: <span id="freqVal">220</span> Hz (Coupled Spin Rate)</label>
           <input type="range" id="baseFreq" min="110" max="440" step="1" value="220" />
         </div>
-
-        <div class="control-group">
-          <label for="modeSelect">Synthesis Mode</label>
-          <select id="modeSelect">
-            <option value="angular">Pure Spherical Harmonic Y_l^m (2px = 3px = 4px)</option>
-            <option value="full">Full Hydrogenic (Angular Y_l^m + Radial Shells)</option>
-            <option value="pure">Pure Fundamental Only (1f Sine Wave)</option>
-          </select>
-        </div>
       </div>
 
-      <div class="control-row">
-        <label class="checkbox-label">
-          <input type="checkbox" id="cutawayToggle" />
-          3D Cutaway Cross-Section (Reveal internal radial nodes)
-        </label>
-      </div>
-
-      <div class="status" id="statusText">Click any orbital below to render its 3D spherical harmonic surface and play its coupled audio spectrum.</div>
+      <div class="status" id="statusText">Click any of the 91 orbitals below (n = 1 to 6) to render its spherical harmonic in the x-z plane and play its coupled spectrum.</div>
       <div class="partial-list" id="partialList">Harmonic Partials: Waiting for orbital selection...</div>
 
       <div class="control-row">
         <button class="stop-btn" id="stopBtn">Stop Audio</button>
-        <span style="font-size: 0.82rem; color: var(--muted);">Drag the 3D orbital to rotate manually</span>
+        <button class="reset-btn" id="resetViewBtn">Reset x-z View</button>
+        <label class="checkbox-label">
+          <input type="checkbox" id="autoRotateToggle" checked />
+          Auto-Rotate
+        </label>
       </div>
     </div>
 
     <div class="visualizer-card">
-      <canvas id="harmCanvas" width="380" height="280"></canvas>
-      <div class="legend">
-        <span><i class="dot-pos"></i>Positive Phase (+Y)</span>
-        <span><i class="dot-neg"></i>Negative Phase (-Y)</span>
+      <div class="canvas-wrap">
+        <canvas id="harmCanvas"></canvas>
+        <svg class="axis-overlay" viewBox="0 0 400 320">
+          <line x1="20" y1="160" x2="380" y2="160" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
+          <line x1="200" y1="20" x2="200" y2="300" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
+        </svg>
+        <span class="axis-label axis-x">x</span>
+        <span class="axis-label axis-z">z</span>
       </div>
-      <canvas id="scopeCanvas" width="380" height="60"></canvas>
+      <div class="legend">
+        <span><i class="dot-pos"></i>Positive Phase</span>
+        <span><i class="dot-neg"></i>Negative Phase</span>
+      </div>
     </div>
   </div>
 
   <div id="orbitalContainer"></div>
 
   <script>
+    // --- WEB AUDIO SYNTHESIS ENGINE (FULL HYDROGENIC COUPLED MODE) ---
     let audioCtx = null;
-    let analyser = null;
     let activeNodes = [];
     let activeOscillators = [];
     let activeBtn = null;
     let currentPartials = [];
     let currentOrbital = { n: 1, l: 0, ml: 0, name: '1s' };
 
-    const subshellNames = ['s', 'p', 'd', 'f', 'g'];
+    const subshellNames = ['s', 'p', 'd', 'f', 'g', 'h'];
     const magneticOrbitals = {
       0: [{ label: 's', ml: 0 }],
       1: [
@@ -268,14 +306,26 @@
         { label: 'gyz(3x²-y²)', ml: -3 },
         { label: 'g(x⁴-6x²y²+y⁴)', ml: 4 },
         { label: 'gxy(x²-y²)', ml: -4 }
+      ],
+      5: [
+        { label: 'hz⁵', ml: 0 },
+        { label: 'hxz⁴', ml: 1 },
+        { label: 'hyz⁴', ml: -1 },
+        { label: 'hz³(x²-y²)', ml: 2 },
+        { label: 'hxyz³', ml: -2 },
+        { label: 'hxz²(x²-3y²)', ml: 3 },
+        { label: 'hyz²(3x²-y²)', ml: -3 },
+        { label: 'hz(x⁴-6x²y²+y⁴)', ml: 4 },
+        { label: 'hxyz(x²-y²)', ml: -4 },
+        { label: 'hx(x⁴-10x²y²+5y⁴)', ml: 5 },
+        { label: 'hy(5x⁴-10x²y²+y⁴)', ml: -5 }
       ]
     };
 
     const container = document.getElementById('orbitalContainer');
     const baseFreqInput = document.getElementById('baseFreq');
     const freqVal = document.getElementById('freqVal');
-    const modeSelect = document.getElementById('modeSelect');
-    const cutawayToggle = document.getElementById('cutawayToggle');
+    const autoRotateToggle = document.getElementById('autoRotateToggle');
     const statusText = document.getElementById('statusText');
     const partialList = document.getElementById('partialList');
 
@@ -288,16 +338,6 @@
         });
         partialList.textContent = 'Active Spectrum: ' + currentPartials.map(p => `${(f0 * p.ratio).toFixed(1)}Hz [${p.label}]`).join(' • ');
       }
-    });
-
-    modeSelect.addEventListener('change', () => {
-      if (activeBtn) {
-        playOrbital(currentOrbital.n, currentOrbital.l, currentOrbital.ml, currentOrbital.name, activeBtn);
-      }
-    });
-
-    cutawayToggle.addEventListener('change', () => {
-      buildHarmonicQuads(currentOrbital.n, currentOrbital.l, currentOrbital.ml);
     });
 
     function stopAudio() {
@@ -316,9 +356,8 @@
 
     document.getElementById('stopBtn').addEventListener('click', stopAudio);
 
-    function computeHarmonicSpectrum(n, l, ml, mode) {
+    function computeHarmonicSpectrum(n, l, ml) {
       const partials = [{ ratio: 1.0, amp: 1.0, label: '1f (Fundamental)' }];
-      if (mode === 'pure') return partials;
 
       const absM = Math.abs(ml);
       const polarNodes = l - absM;
@@ -367,20 +406,18 @@
         }
       }
 
-      if (mode === 'full') {
-        for (let r = 1; r <= radialNodes; r++) {
-          const radRatio = (l + r + 2) * 1.5;
-          partials.push({
-            ratio: radRatio,
-            amp: 0.42 / r,
-            label: `${radRatio.toFixed(1)}f (Radial shell ${r})`
-          });
-          partials.push({
-            ratio: 1.0 + (r * 0.008),
-            amp: 0.35 / r,
-            label: `1f+${(r * 0.8).toFixed(1)}% (Shell beat)`
-          });
-        }
+      for (let r = 1; r <= radialNodes; r++) {
+        const radRatio = (l + r + 2) * 1.5;
+        partials.push({
+          ratio: radRatio,
+          amp: 0.42 / r,
+          label: `${radRatio.toFixed(1)}f (Radial shell ${r})`
+        });
+        partials.push({
+          ratio: 1.0 + (r * 0.008),
+          amp: 0.35 / r,
+          label: `1f+${(r * 0.8).toFixed(1)}% (Shell beat)`
+        });
       }
 
       return partials;
@@ -389,7 +426,7 @@
     function playOrbital(n, l, ml, name, btn) {
       stopAudio();
       currentOrbital = { n, l, ml, name };
-      buildHarmonicQuads(n, l, ml);
+      uploadOrbitalToGPU(n, l, ml);
 
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -399,19 +436,14 @@
       }
 
       const f0 = parseFloat(baseFreqInput.value);
-      const mode = modeSelect.value;
       const radialNodes = n - l - 1;
 
-      currentPartials = computeHarmonicSpectrum(n, l, ml, mode);
-
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 1024;
+      currentPartials = computeHarmonicSpectrum(n, l, ml);
 
       const masterGain = audioCtx.createGain();
       masterGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
       masterGain.gain.exponentialRampToValueAtTime(0.32, audioCtx.currentTime + 0.06);
-      masterGain.connect(analyser);
-      analyser.connect(audioCtx.destination);
+      masterGain.connect(audioCtx.destination);
 
       const panner = audioCtx.createStereoPanner();
       const maxL = Math.max(1, l);
@@ -447,22 +479,96 @@
 
       const absM = Math.abs(ml);
       const polarNodes = l - absM;
-      statusText.textContent = `Playing ${name}: ${currentPartials.length} partials | Polar nodes (θ)=${polarNodes}, Azimuthal nodes (φ)=${absM}, Radial nodes=${radialNodes}`;
+      statusText.textContent = `Playing ${name}: ${currentPartials.length} partials | Polar nodes (θ)=${polarNodes}, Azimuthal nodes (φ)=${absM}, Inner radial nodes=${radialNodes}`;
       partialList.textContent = 'Active Spectrum: ' + currentPartials.map(p => `${(f0 * p.ratio).toFixed(1)}Hz [${p.label}]`).join(' • ');
     }
 
-    // --- 3D SHADED POLYGON SURFACE RENDERER ---
+    // --- GPU-ACCELERATED WEBGL SMOOTH PHONG SHADER RENDERER ---
     const canvas = document.getElementById('harmCanvas');
-    const ctx = canvas.getContext('2d');
-    const scopeCanvas = document.getElementById('scopeCanvas');
-    const scopeCtx = scopeCanvas.getContext('2d');
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
 
-    let meshQuads = [];
-    let rotX = 0.42;
-    let rotY = 0.65;
-    let isDragging = false;
-    let lastMouseX = 0;
-    let lastMouseY = 0;
+    const LOGICAL_W = 400;
+    const LOGICAL_H = 320;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+    canvas.width = Math.round(LOGICAL_W * dpr);
+    canvas.height = Math.round(LOGICAL_H * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+
+    const vsSource = `
+      attribute vec3 aPosition;
+      attribute vec3 aNormal;
+      attribute float aSign;
+      attribute float aAlpha;
+
+      uniform mat4 uModelView;
+      uniform mat4 uProjection;
+
+      varying vec3 vNormal;
+      varying float vSign;
+      varying float vAlpha;
+
+      void main() {
+        vec4 mvPos = uModelView * vec4(aPosition, 1.0);
+        vNormal = mat3(uModelView) * aNormal;
+        vSign = aSign;
+        vAlpha = aAlpha;
+        gl_Position = uProjection * mvPos;
+      }
+    `;
+
+    const fsSource = `
+      precision mediump float;
+      varying vec3 vNormal;
+      varying float vSign;
+      varying float vAlpha;
+
+      void main() {
+        vec3 n = normalize(vNormal);
+        vec3 lightDir = normalize(vec3(-0.45, 0.65, 0.61));
+        float diff = abs(dot(n, lightDir));
+        float rim = 1.0 - abs(n.z);
+        float shade = 0.38 + 0.62 * diff + 0.14 * pow(rim, 2.0);
+
+        vec3 baseColor = vSign > 0.0
+          ? vec3(0.12, 0.76, 0.99)
+          : vec3(0.98, 0.58, 0.08);
+
+        gl_FragColor = vec4(baseColor * shade, vAlpha);
+      }
+    `;
+
+    function compileShader(type, source) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, source);
+      gl.compileShader(sh);
+      return sh;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const aPositionLoc = gl.getAttribLocation(prog, 'aPosition');
+    const aNormalLoc = gl.getAttribLocation(prog, 'aNormal');
+    const aSignLoc = gl.getAttribLocation(prog, 'aSign');
+    const aAlphaLoc = gl.getAttribLocation(prog, 'aAlpha');
+    const uModelViewLoc = gl.getUniformLocation(prog, 'uModelView');
+    const uProjectionLoc = gl.getUniformLocation(prog, 'uProjection');
+
+    gl.enableVertexAttribArray(aPositionLoc);
+    gl.enableVertexAttribArray(aNormalLoc);
+    gl.enableVertexAttribArray(aSignLoc);
+    gl.enableVertexAttribArray(aAlphaLoc);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.CULL_FACE);
+
+    const vbo = gl.createBuffer();
+    const ibo = gl.createBuffer();
+    let shellBatches = [];
 
     function legendreP(l, m, x) {
       let pmm = 1.0;
@@ -502,81 +608,177 @@
       return sqrt2 * norm * p * Math.sin(m * phi);
     }
 
-    function buildHarmonicQuads(n, l, ml) {
-      meshQuads = [];
-      const thetaSteps = 36;
-      const phiSteps = 56;
-      const cutaway = cutawayToggle.checked;
+    function uploadOrbitalToGPU(n, l, ml) {
+      const thetaSteps = 144;
+      const phiSteps = 216;
       const radialNodes = n - l - 1;
       let maxVal = 0.0001;
 
-      const grid = [];
+      const gridVal = new Float32Array((thetaSteps + 1) * (phiSteps + 1));
+      const sinT = new Float32Array(thetaSteps + 1);
+      const cosT = new Float32Array(thetaSteps + 1);
+      const sinP = new Float32Array(phiSteps + 1);
+      const cosP = new Float32Array(phiSteps + 1);
+
+      for (let i = 0; i <= thetaSteps; i++) {
+        const t = (i / thetaSteps) * Math.PI;
+        sinT[i] = Math.sin(t);
+        cosT[i] = Math.cos(t);
+      }
+      for (let j = 0; j <= phiSteps; j++) {
+        const p = (j / phiSteps) * 2 * Math.PI;
+        sinP[j] = Math.sin(p);
+        cosP[j] = Math.cos(p);
+      }
+
       for (let i = 0; i <= thetaSteps; i++) {
         const theta = (i / thetaSteps) * Math.PI;
-        const row = [];
         for (let j = 0; j <= phiSteps; j++) {
           const phi = (j / phiSteps) * 2 * Math.PI;
           const val = realSphericalHarmonic(l, ml, theta, phi);
-          if (Math.abs(val) > maxVal) maxVal = Math.abs(val);
-          row.push({ theta, phi, val });
+          const absV = Math.abs(val);
+          if (absV > maxVal) maxVal = absV;
+          gridVal[i * (phiSteps + 1) + j] = val;
         }
-        grid.push(row);
       }
 
-      const totalShells = cutaway ? (radialNodes + 1) : 1;
+      const totalShells = radialNodes + 1;
+      const rows = thetaSteps + 1;
+      const cols = phiSteps + 1;
+      const vertsPerShell = rows * cols;
+      const vertexData = new Float32Array(totalShells * vertsPerShell * 8);
+      const allIndices = [];
+      shellBatches = [];
 
       for (let s = 0; s < totalShells; s++) {
-        const shellScale = 1.0 - (s * (0.55 / Math.max(1, totalShells)));
-        const phaseFlip = (s % 2 === 0) ? 1 : -1;
+        const shellScale = 1.0 - (s * (0.65 / Math.max(1, totalShells)));
+        const phaseFlip = (s % 2 === 0) ? 1.0 : -1.0;
+        const alpha = s > 0 ? Math.min(0.86, 0.28 + 0.22 * s) : 0.28;
+        const baseVert = s * vertsPerShell;
 
-        const verts = [];
-        for (let i = 0; i <= thetaSteps; i++) {
-          const vRow = [];
-          for (let j = 0; j <= phiSteps; j++) {
-            const pt = grid[i][j];
-            const r = (Math.abs(pt.val) / maxVal) * 105 * shellScale;
-            vRow.push({
-              x: r * Math.sin(pt.theta) * Math.cos(pt.phi),
-              y: r * Math.cos(pt.theta),
-              z: r * Math.sin(pt.theta) * Math.sin(pt.phi),
-              val: pt.val * phaseFlip,
-              phi: pt.phi
-            });
+        for (let i = 0; i < rows; i++) {
+          for (let j = 0; j < cols; j++) {
+            const rawVal = gridVal[i * cols + j];
+            const r = (Math.abs(rawVal) / maxVal) * 1.15 * shellScale;
+            const vIdx = (baseVert + i * cols + j) * 8;
+            vertexData[vIdx + 0] = r * sinT[i] * cosP[j];
+            vertexData[vIdx + 1] = r * cosT[i];
+            vertexData[vIdx + 2] = r * sinT[i] * sinP[j];
+            vertexData[vIdx + 6] = (rawVal * phaseFlip) >= 0 ? 1.0 : -1.0;
+            vertexData[vIdx + 7] = alpha;
           }
-          verts.push(vRow);
         }
 
+        for (let i = 0; i < rows; i++) {
+          const iPrev = Math.max(0, i - 1);
+          const iNext = Math.min(rows - 1, i + 1);
+          for (let j = 0; j < cols; j++) {
+            const jPrev = (j - 1 + phiSteps) % phiSteps;
+            const jNext = (j + 1) % phiSteps;
+
+            const idx = (baseVert + i * cols + j) * 8;
+            const idxT0 = (baseVert + iPrev * cols + j) * 8;
+            const idxT1 = (baseVert + iNext * cols + j) * 8;
+            const idxP0 = (baseVert + i * cols + jPrev) * 8;
+            const idxP1 = (baseVert + i * cols + jNext) * 8;
+
+            const dTx = vertexData[idxT1] - vertexData[idxT0];
+            const dTy = vertexData[idxT1 + 1] - vertexData[idxT0 + 1];
+            const dTz = vertexData[idxT1 + 2] - vertexData[idxT0 + 2];
+
+            const dPx = vertexData[idxP1] - vertexData[idxP0];
+            const dPy = vertexData[idxP1 + 1] - vertexData[idxP0 + 1];
+            const dPz = vertexData[idxP1 + 2] - vertexData[idxP0 + 2];
+
+            let nx = dTy * dPz - dTz * dPy;
+            let ny = dTz * dPx - dTx * dPz;
+            let nz = dTx * dPy - dTy * dPx;
+            const len = Math.hypot(nx, ny, nz) || 1.0;
+            vertexData[idx + 3] = nx / len;
+            vertexData[idx + 4] = ny / len;
+            vertexData[idx + 5] = nz / len;
+          }
+        }
+
+        const indexStart = allIndices.length;
         for (let i = 0; i < thetaSteps; i++) {
           for (let j = 0; j < phiSteps; j++) {
-            const p00 = verts[i][j];
-            const p10 = verts[i + 1][j];
-            const p11 = verts[i + 1][j + 1];
-            const p01 = verts[i][j + 1];
+            const v00 = baseVert + i * cols + j;
+            const v10 = baseVert + (i + 1) * cols + j;
+            const v11 = baseVert + (i + 1) * cols + (j + 1);
+            const v01 = baseVert + i * cols + (j + 1);
 
-            if (cutaway && p00.phi > 0.25 && p00.phi < 1.85) continue;
-
-            const avgVal = (p00.val + p10.val + p11.val + p01.val) * 0.25;
-            if (Math.abs(avgVal) / maxVal < 0.025) continue;
-
-            // Compute surface normal for directional 3D lighting
-            const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
-            const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
-            let nx = uy * vz - uz * vy;
-            let ny = uz * vx - ux * vz;
-            let nz = ux * vy - uy * vx;
-            const len = Math.hypot(nx, ny, nz) || 1;
-            nx /= len; ny /= len; nz /= len;
-
-            meshQuads.push({
-              pts: [p00, p10, p11, p01],
-              nx, ny, nz,
-              sign: avgVal >= 0 ? 1 : -1,
-              shell: s
-            });
+            allIndices.push(v00, v10, v11);
+            allIndices.push(v00, v11, v01);
           }
         }
+        shellBatches.push({
+          shell: s,
+          offsetBytes: indexStart * 4,
+          count: allIndices.length - indexStart
+        });
       }
+
+      shellBatches.sort((a, b) => b.shell - a.shell);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, vertexData, gl.STATIC_DRAW);
+
+      const extUint = gl.getExtension('OES_element_index_uint');
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      if (extUint) {
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(allIndices), gl.STATIC_DRAW);
+      } else {
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(allIndices), gl.STATIC_DRAW);
+      }
+      window._indexType = extUint ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+      if (!extUint) {
+        shellBatches.forEach(b => { b.offsetBytes = b.offsetBytes / 2; });
+      }
+
+      const stride = 8 * 4;
+      gl.vertexAttribPointer(aPositionLoc, 3, gl.FLOAT, false, stride, 0);
+      gl.vertexAttribPointer(aNormalLoc, 3, gl.FLOAT, false, stride, 3 * 4);
+      gl.vertexAttribPointer(aSignLoc, 1, gl.FLOAT, false, stride, 6 * 4);
+      gl.vertexAttribPointer(aAlphaLoc, 1, gl.FLOAT, false, stride, 7 * 4);
     }
+
+    function buildPerspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad * 0.5);
+      const nf = 1.0 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function buildModelView(rx, ry, dist) {
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      return new Float32Array([
+        cy,      sx * sy,  -cx * sy, 0,
+        0,       cx,        sx,      0,
+        sy,     -sx * cy,   cx * cy, 0,
+        0,       0,        -dist,    1
+      ]);
+    }
+
+    const projMatrix = buildPerspective(0.68, LOGICAL_W / LOGICAL_H, 0.1, 20.0);
+    gl.uniformMatrix4fv(uProjectionLoc, false, projMatrix);
+
+    let rotX = 0.0;
+    let rotY = 0.0;
+    let isDragging = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    let lastFrameTime = performance.now();
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      rotX = 0.0;
+      rotY = 0.0;
+    });
 
     canvas.addEventListener('pointerdown', e => {
       isDragging = true;
@@ -592,143 +794,58 @@
       lastMouseY = e.clientY;
     });
 
-    function drawOscilloscope() {
-      scopeCtx.clearRect(0, 0, scopeCanvas.width, scopeCanvas.height);
-      scopeCtx.strokeStyle = '#38bdf8';
-      scopeCtx.lineWidth = 1.6;
-      scopeCtx.beginPath();
+    function getCoupledAngularVelocity() {
+      const f0 = parseFloat(baseFreqInput.value);
+      return f0 / 100.0;
+    }
 
-      if (analyser && activeNodes.length > 0) {
-        const bufferLen = analyser.frequencyBinCount;
-        const dataArray = new Uint8Array(bufferLen);
-        analyser.getByteTimeDomainData(dataArray);
+    function renderLoop(now) {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
 
-        const sliceWidth = scopeCanvas.width / bufferLen;
-        let x = 0;
-        for (let i = 0; i < bufferLen; i++) {
-          const v = dataArray[i] / 128.0;
-          const y = (v * scopeCanvas.height) / 2;
-          if (i === 0) scopeCtx.moveTo(x, y);
-          else scopeCtx.lineTo(x, y);
-          x += sliceWidth;
-        }
-      } else {
-        scopeCtx.moveTo(0, scopeCanvas.height / 2);
-        scopeCtx.lineTo(scopeCanvas.width, scopeCanvas.height / 2);
+      if (!isDragging && autoRotateToggle.checked) {
+        rotY += getCoupledAngularVelocity() * dt;
       }
-      scopeCtx.stroke();
-    }
 
-    function rotateVec(x, y, z, cosX, sinX, cosY, sinY) {
-      const x1 = x * cosY - z * sinY;
-      const z1 = z * cosY + x * sinY;
-      const y2 = y * cosX - z1 * sinX;
-      const z2 = z1 * cosX + y * sinX;
-      return { x: x1, y: y2, z: z2 };
-    }
+      gl.clearColor(0.027, 0.047, 0.094, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
 
-    function renderLoop() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (!isDragging) rotY += 0.008;
+      const mvMatrix = buildModelView(rotX, rotY, 3.65);
+      gl.uniformMatrix4fv(uModelViewLoc, false, mvMatrix);
 
-      const cx = canvas.width / 2;
-      const cy = canvas.height / 2;
-      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+      for (let b = 0; b < shellBatches.length; b++) {
+        const batch = shellBatches[b];
+        gl.cullFace(gl.FRONT);
+        gl.drawElements(gl.TRIANGLES, batch.count, window._indexType, batch.offsetBytes);
+        gl.cullFace(gl.BACK);
+        gl.drawElements(gl.TRIANGLES, batch.count, window._indexType, batch.offsetBytes);
+      }
 
-      // Draw 3D coordinate axes
-      const axisLen = 128;
-      const axes = [
-        { vec: [axisLen, 0, 0], label: 'x' },
-        { vec: [0, axisLen, 0], label: 'z' },
-        { vec: [0, 0, axisLen], label: 'y' }
-      ];
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-      ctx.font = '11px system-ui, sans-serif';
-      axes.forEach(ax => {
-        const pPos = rotateVec(ax.vec[0], ax.vec[1], ax.vec[2], cosX, sinX, cosY, sinY);
-        const pNeg = rotateVec(-ax.vec[0], -ax.vec[1], -ax.vec[2], cosX, sinX, cosY, sinY);
-        const sPos = 290 / (290 + pPos.z);
-        const sNeg = 290 / (290 + pNeg.z);
-        ctx.beginPath();
-        ctx.moveTo(cx + pNeg.x * sNeg, cy - pNeg.y * sNeg);
-        ctx.lineTo(cx + pPos.x * sPos, cy - pPos.y * sPos);
-        ctx.stroke();
-        ctx.fillText(ax.label, cx + pPos.x * sPos + 4, cy - pPos.y * sPos);
-      });
-
-      // Light direction vector (top-front-left)
-      const lx = -0.45, ly = 0.65, lz = -0.61;
-
-      const renderList = meshQuads.map(q => {
-        let sumZ = 0;
-        const projPts = q.pts.map(p => {
-          const r = rotateVec(p.x, p.y, p.z, cosX, sinX, cosY, sinY);
-          sumZ += r.z;
-          const scale = 290 / (290 + r.z);
-          return { px: cx + r.x * scale, py: cy - r.y * scale };
-        });
-
-        const rn = rotateVec(q.nx, q.ny, q.nz, cosX, sinX, cosY, sinY);
-        // Two-sided diffuse + specular shading
-        const ndotl = Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
-        const shade = 0.35 + 0.65 * ndotl;
-
-        return {
-          projPts,
-          z: sumZ * 0.25,
-          shade,
-          sign: q.sign,
-          shell: q.shell
-        };
-      });
-
-      // Painter's algorithm sort (back to front)
-      renderList.sort((a, b) => b.z - a.z);
-
-      renderList.forEach(q => {
-        const alpha = q.shell === 0 ? 0.92 : 0.65;
-        if (q.sign > 0) {
-          const r = Math.round(25 * q.shade);
-          const g = Math.round(185 * q.shade + 25);
-          const b = Math.round(255 * q.shade);
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-          ctx.strokeStyle = `rgba(125, 211, 252, ${0.22 * q.shade})`;
-        } else {
-          const r = Math.round(250 * q.shade + 5);
-          const g = Math.round(145 * q.shade + 15);
-          const b = Math.round(20 * q.shade);
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-          ctx.strokeStyle = `rgba(253, 186, 116, ${0.22 * q.shade})`;
-        }
-
-        ctx.lineWidth = 0.55;
-        ctx.beginPath();
-        ctx.moveTo(q.projPts[0].px, q.projPts[0].py);
-        ctx.lineTo(q.projPts[1].px, q.projPts[1].py);
-        ctx.lineTo(q.projPts[2].px, q.projPts[2].py);
-        ctx.lineTo(q.projPts[3].px, q.projPts[3].py);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      });
-
-      drawOscilloscope();
       requestAnimationFrame(renderLoop);
     }
 
-    buildHarmonicQuads(1, 0, 0);
-    renderLoop();
+    uploadOrbitalToGPU(1, 0, 0);
+    requestAnimationFrame(renderLoop);
 
-    for (let n = 1; n <= 5; n++) {
+    // Build all 6 shells (n = 1 to 6 -> 1 + 4 + 9 + 16 + 25 + 36 = 91 orbitals)
+    for (let n = 1; n <= 6; n++) {
       const section = document.createElement('div');
       section.className = 'shell-section';
+
+      const header = document.createElement('div');
+      header.className = 'shell-header';
 
       const title = document.createElement('div');
       title.className = 'shell-title';
       title.textContent = `Shell n = ${n}`;
-      section.appendChild(title);
+
+      const meta = document.createElement('div');
+      meta.className = 'shell-meta';
+      meta.textContent = `${n * n} orbitals (${subshellNames.slice(0, n).join(', ')})`;
+
+      header.appendChild(title);
+      header.appendChild(meta);
+      section.appendChild(header);
 
       for (let l = 0; l < n; l++) {
         const row = document.createElement('div');
