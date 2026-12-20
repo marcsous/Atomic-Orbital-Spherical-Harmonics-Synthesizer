@@ -6,32 +6,34 @@
   <title>Atomic Orbital Spherical Harmonics Synthesizer & 3D Visualizer</title>
   <style>
     :root {
-      --bg: #0b1120;
-      --card: #162032;
+      --bg: #080d1a;
+      --card: #111827;
+      --border: #1e293b;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-hover: #0284c7;
       --active: #22c55e;
     }
+    * { box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 1.5rem 1rem;
+      padding: 1.5rem 1rem 3rem;
       line-height: 1.5;
     }
-    h1 { margin-bottom: 0.25rem; font-size: 1.65rem; }
-    p.subtitle { color: var(--muted); margin-top: 0; margin-bottom: 1.25rem; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.65rem; letter-spacing: -0.02em; }
+    p.subtitle { color: var(--muted); margin: 0 0 1.25rem; font-size: 0.95rem; }
     .top-grid {
       display: grid;
-      grid-template-columns: 1fr 370px;
+      grid-template-columns: 1fr 420px;
       gap: 1.25rem;
       margin-bottom: 1.25rem;
     }
-    @media (max-width: 850px) {
+    @media (max-width: 900px) {
       .top-grid { grid-template-columns: 1fr; }
     }
     .controls {
@@ -41,8 +43,8 @@
       gap: 1rem;
       background: var(--card);
       padding: 1.25rem;
-      border-radius: 10px;
-      border: 1px solid #26334a;
+      border-radius: 12px;
+      border: 1px solid var(--border);
     }
     .control-row {
       display: flex;
@@ -50,84 +52,87 @@
       gap: 1.25rem;
       align-items: center;
     }
-    .control-group { display: flex; flex-direction: column; gap: 0.3rem; flex: 1; min-width: 180px; }
-    label { font-size: 0.85rem; color: var(--muted); }
+    .control-group { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; min-width: 190px; }
+    label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
     select, input[type="range"] { width: 100%; }
     select {
-      padding: 0.45rem;
-      border-radius: 6px;
-      background: #27354f;
+      padding: 0.5rem 0.6rem;
+      border-radius: 8px;
+      background: #1e293b;
       color: white;
-      border: 1px solid #3f5275;
+      border: 1px solid #334155;
+      font-size: 0.88rem;
     }
     .checkbox-label {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.55rem;
       font-size: 0.88rem;
       color: var(--text);
       cursor: pointer;
+      user-select: none;
     }
     button.stop-btn {
       background: #ef4444;
       color: white;
       border: none;
-      padding: 0.65rem 1.25rem;
-      border-radius: 6px;
+      padding: 0.65rem 1.3rem;
+      border-radius: 8px;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s;
     }
     button.stop-btn:hover { background: #dc2626; }
     .visualizer-card {
       background: var(--card);
-      border-radius: 10px;
-      padding: 0.85rem;
-      border: 1px solid #26334a;
+      border-radius: 12px;
+      padding: 0.9rem;
+      border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 0.6rem;
+      gap: 0.65rem;
     }
     canvas {
-      background: #060913;
-      border-radius: 8px;
-      border: 1px solid #2a3954;
+      background: radial-gradient(circle at center, #0f172a 0%, #050811 100%);
+      border-radius: 10px;
+      border: 1px solid #1e293b;
       max-width: 100%;
     }
     #harmCanvas { cursor: grab; touch-action: none; }
     #harmCanvas:active { cursor: grabbing; }
     .legend {
       display: flex;
-      gap: 1rem;
-      font-size: 0.78rem;
+      gap: 1.2rem;
+      font-size: 0.8rem;
       color: var(--muted);
     }
-    .dot-pos { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; margin-right: 4px; }
-    .dot-neg { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; margin-right: 4px; }
+    .dot-pos { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; margin-right: 5px; box-shadow: 0 0 6px #38bdf8; }
+    .dot-neg { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #f59e0b; margin-right: 5px; box-shadow: 0 0 6px #f59e0b; }
     .status {
       font-size: 0.9rem;
       color: #e2e8f0;
-      background: #0b1120;
-      padding: 0.65rem 0.9rem;
-      border-radius: 6px;
+      background: #080d1a;
+      padding: 0.7rem 0.95rem;
+      border-radius: 8px;
       border-left: 3px solid var(--accent);
     }
     .partial-list {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.78rem;
       color: var(--muted);
-      background: #0b1120;
-      padding: 0.5rem 0.75rem;
-      border-radius: 6px;
-      max-height: 68px;
+      background: #080d1a;
+      padding: 0.55rem 0.8rem;
+      border-radius: 8px;
+      max-height: 70px;
       overflow-y: auto;
     }
     .shell-section {
       background: var(--card);
       padding: 1rem 1.25rem;
-      border-radius: 10px;
-      border: 1px solid #26334a;
+      border-radius: 12px;
+      border: 1px solid var(--border);
       margin-bottom: 1rem;
     }
     .shell-title {
@@ -140,21 +145,21 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
-      margin-bottom: 0.5rem;
+      margin-bottom: 0.55rem;
       align-items: center;
     }
     .subshell-label {
-      width: 48px;
+      width: 46px;
       font-size: 0.85rem;
       color: var(--muted);
       font-weight: 600;
     }
     .orb-btn {
-      background: #27354f;
+      background: #1e293b;
       color: var(--text);
-      border: 1px solid #3f5275;
-      padding: 0.4rem 0.7rem;
-      border-radius: 6px;
+      border: 1px solid #334155;
+      padding: 0.42rem 0.75rem;
+      border-radius: 7px;
       cursor: pointer;
       font-size: 0.85rem;
       transition: all 0.15s;
@@ -165,13 +170,14 @@
       color: #052e16;
       font-weight: 700;
       border-color: #4ade80;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.35);
     }
   </style>
 </head>
 <body>
 
   <h1>Atomic Orbital Spherical Harmonics Synthesizer</h1>
-  <p class="subtitle">Rigid 3D spherical harmonic rendering and coupled Web Audio synthesis for hydrogenic orbitals (n = 1 to 5).</p>
+  <p class="subtitle">3D shaded spherical harmonic surface rendering and coupled Web Audio synthesis for hydrogenic orbitals (n = 1 to 5).</p>
 
   <div class="top-grid">
     <div class="controls">
@@ -198,22 +204,22 @@
         </label>
       </div>
 
-      <div class="status" id="statusText">Click any orbital below to render its 3D spherical harmonic and play its coupled audio spectrum.</div>
+      <div class="status" id="statusText">Click any orbital below to render its 3D spherical harmonic surface and play its coupled audio spectrum.</div>
       <div class="partial-list" id="partialList">Harmonic Partials: Waiting for orbital selection...</div>
 
       <div class="control-row">
         <button class="stop-btn" id="stopBtn">Stop Audio</button>
-        <span style="font-size: 0.82rem; color: var(--muted);">Drag the 3D shape to rotate manually</span>
+        <span style="font-size: 0.82rem; color: var(--muted);">Drag the 3D orbital to rotate manually</span>
       </div>
     </div>
 
     <div class="visualizer-card">
-      <canvas id="harmCanvas" width="340" height="240"></canvas>
+      <canvas id="harmCanvas" width="380" height="280"></canvas>
       <div class="legend">
         <span><i class="dot-pos"></i>Positive Phase (+Y)</span>
         <span><i class="dot-neg"></i>Negative Phase (-Y)</span>
       </div>
-      <canvas id="scopeCanvas" width="340" height="58"></canvas>
+      <canvas id="scopeCanvas" width="380" height="60"></canvas>
     </div>
   </div>
 
@@ -273,7 +279,6 @@
     const statusText = document.getElementById('statusText');
     const partialList = document.getElementById('partialList');
 
-    // Live real-time frequency slider update
     baseFreqInput.addEventListener('input', () => {
       const f0 = parseFloat(baseFreqInput.value);
       freqVal.textContent = f0;
@@ -292,7 +297,7 @@
     });
 
     cutawayToggle.addEventListener('change', () => {
-      buildHarmonicMesh(currentOrbital.n, currentOrbital.l, currentOrbital.ml);
+      buildHarmonicQuads(currentOrbital.n, currentOrbital.l, currentOrbital.ml);
     });
 
     function stopAudio() {
@@ -306,7 +311,7 @@
         activeBtn.classList.remove('playing');
         activeBtn = null;
       }
-      statusText.textContent = 'Audio stopped (3D harmonic still visible).';
+      statusText.textContent = 'Audio stopped (3D harmonic surface still active).';
     }
 
     document.getElementById('stopBtn').addEventListener('click', stopAudio);
@@ -320,7 +325,6 @@
       const azimuthalNodes = absM;
       const radialNodes = n - l - 1;
 
-      // Angular spherical harmonic Y_l^m partials
       for (let mStep = 1; mStep <= azimuthalNodes; mStep++) {
         const harmonicOrder = mStep * 2;
         const stereoSplit = ml >= 0 ? 1 + (0.004 * mStep) : 1 - (0.004 * mStep);
@@ -363,7 +367,6 @@
         }
       }
 
-      // Include radial shell harmonics only when 'full' hydrogenic mode is selected
       if (mode === 'full') {
         for (let r = 1; r <= radialNodes; r++) {
           const radRatio = (l + r + 2) * 1.5;
@@ -386,7 +389,7 @@
     function playOrbital(n, l, ml, name, btn) {
       stopAudio();
       currentOrbital = { n, l, ml, name };
-      buildHarmonicMesh(n, l, ml);
+      buildHarmonicQuads(n, l, ml);
 
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -448,15 +451,15 @@
       partialList.textContent = 'Active Spectrum: ' + currentPartials.map(p => `${(f0 * p.ratio).toFixed(1)}Hz [${p.label}]`).join(' • ');
     }
 
-    // --- RIGID 3D SPHERICAL HARMONIC RENDERER ---
+    // --- 3D SHADED POLYGON SURFACE RENDERER ---
     const canvas = document.getElementById('harmCanvas');
     const ctx = canvas.getContext('2d');
     const scopeCanvas = document.getElementById('scopeCanvas');
     const scopeCtx = scopeCanvas.getContext('2d');
 
-    let meshPoints = [];
-    let rotX = 0.45;
-    let rotY = 0.6;
+    let meshQuads = [];
+    let rotX = 0.42;
+    let rotY = 0.65;
     let isDragging = false;
     let lastMouseX = 0;
     let lastMouseY = 0;
@@ -499,44 +502,79 @@
       return sqrt2 * norm * p * Math.sin(m * phi);
     }
 
-    function buildHarmonicMesh(n, l, ml) {
-      meshPoints = [];
-      const thetaSteps = 46;
-      const phiSteps = 76;
+    function buildHarmonicQuads(n, l, ml) {
+      meshQuads = [];
+      const thetaSteps = 36;
+      const phiSteps = 56;
       const cutaway = cutawayToggle.checked;
       const radialNodes = n - l - 1;
       let maxVal = 0.0001;
 
-      const raw = [];
+      const grid = [];
       for (let i = 0; i <= thetaSteps; i++) {
         const theta = (i / thetaSteps) * Math.PI;
-        for (let j = 0; j < phiSteps; j++) {
+        const row = [];
+        for (let j = 0; j <= phiSteps; j++) {
           const phi = (j / phiSteps) * 2 * Math.PI;
-          // Slice front quadrant open only when cutaway mode is checked
-          if (cutaway && phi > 0.25 && phi < 1.85) continue;
           const val = realSphericalHarmonic(l, ml, theta, phi);
           if (Math.abs(val) > maxVal) maxVal = Math.abs(val);
-          raw.push({ theta, phi, val });
+          row.push({ theta, phi, val });
         }
+        grid.push(row);
       }
 
       const totalShells = cutaway ? (radialNodes + 1) : 1;
+
       for (let s = 0; s < totalShells; s++) {
         const shellScale = 1.0 - (s * (0.55 / Math.max(1, totalShells)));
         const phaseFlip = (s % 2 === 0) ? 1 : -1;
 
-        raw.forEach(pt => {
-          const r = (Math.abs(pt.val) / maxVal) * 95 * shellScale;
-          if (r < 2) return;
-          const x = r * Math.sin(pt.theta) * Math.cos(pt.phi);
-          const y = r * Math.cos(pt.theta);
-          const z = r * Math.sin(pt.theta) * Math.sin(pt.phi);
-          meshPoints.push({
-            x, y, z,
-            sign: (pt.val * phaseFlip) >= 0 ? 1 : -1,
-            shell: s
-          });
-        });
+        const verts = [];
+        for (let i = 0; i <= thetaSteps; i++) {
+          const vRow = [];
+          for (let j = 0; j <= phiSteps; j++) {
+            const pt = grid[i][j];
+            const r = (Math.abs(pt.val) / maxVal) * 105 * shellScale;
+            vRow.push({
+              x: r * Math.sin(pt.theta) * Math.cos(pt.phi),
+              y: r * Math.cos(pt.theta),
+              z: r * Math.sin(pt.theta) * Math.sin(pt.phi),
+              val: pt.val * phaseFlip,
+              phi: pt.phi
+            });
+          }
+          verts.push(vRow);
+        }
+
+        for (let i = 0; i < thetaSteps; i++) {
+          for (let j = 0; j < phiSteps; j++) {
+            const p00 = verts[i][j];
+            const p10 = verts[i + 1][j];
+            const p11 = verts[i + 1][j + 1];
+            const p01 = verts[i][j + 1];
+
+            if (cutaway && p00.phi > 0.25 && p00.phi < 1.85) continue;
+
+            const avgVal = (p00.val + p10.val + p11.val + p01.val) * 0.25;
+            if (Math.abs(avgVal) / maxVal < 0.025) continue;
+
+            // Compute surface normal for directional 3D lighting
+            const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
+            const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
+            let nx = uy * vz - uz * vy;
+            let ny = uz * vx - ux * vz;
+            let nz = ux * vy - uy * vx;
+            const len = Math.hypot(nx, ny, nz) || 1;
+            nx /= len; ny /= len; nz /= len;
+
+            meshQuads.push({
+              pts: [p00, p10, p11, p01],
+              nx, ny, nz,
+              sign: avgVal >= 0 ? 1 : -1,
+              shell: s
+            });
+          }
+        }
       }
     }
 
@@ -581,57 +619,106 @@
       scopeCtx.stroke();
     }
 
+    function rotateVec(x, y, z, cosX, sinX, cosY, sinY) {
+      const x1 = x * cosY - z * sinY;
+      const z1 = z * cosY + x * sinY;
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = z1 * cosX + y * sinX;
+      return { x: x1, y: y2, z: z2 };
+    }
+
     function renderLoop() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (!isDragging) rotY += 0.01;
+      if (!isDragging) rotY += 0.008;
 
       const cx = canvas.width / 2;
       const cy = canvas.height / 2;
       const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
       const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
 
-      const projected = meshPoints.map(p => {
-        const x1 = p.x * cosY - p.z * sinY;
-        const z1 = p.z * cosY + p.x * sinY;
-        const y2 = p.y * cosX - z1 * sinX;
-        const z2 = z1 * cosX + p.y * sinX;
+      // Draw 3D coordinate axes
+      const axisLen = 128;
+      const axes = [
+        { vec: [axisLen, 0, 0], label: 'x' },
+        { vec: [0, axisLen, 0], label: 'z' },
+        { vec: [0, 0, axisLen], label: 'y' }
+      ];
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.font = '11px system-ui, sans-serif';
+      axes.forEach(ax => {
+        const pPos = rotateVec(ax.vec[0], ax.vec[1], ax.vec[2], cosX, sinX, cosY, sinY);
+        const pNeg = rotateVec(-ax.vec[0], -ax.vec[1], -ax.vec[2], cosX, sinX, cosY, sinY);
+        const sPos = 290 / (290 + pPos.z);
+        const sNeg = 290 / (290 + pNeg.z);
+        ctx.beginPath();
+        ctx.moveTo(cx + pNeg.x * sNeg, cy - pNeg.y * sNeg);
+        ctx.lineTo(cx + pPos.x * sPos, cy - pPos.y * sPos);
+        ctx.stroke();
+        ctx.fillText(ax.label, cx + pPos.x * sPos + 4, cy - pPos.y * sPos);
+      });
 
-        const scale = 260 / (260 + z2);
+      // Light direction vector (top-front-left)
+      const lx = -0.45, ly = 0.65, lz = -0.61;
+
+      const renderList = meshQuads.map(q => {
+        let sumZ = 0;
+        const projPts = q.pts.map(p => {
+          const r = rotateVec(p.x, p.y, p.z, cosX, sinX, cosY, sinY);
+          sumZ += r.z;
+          const scale = 290 / (290 + r.z);
+          return { px: cx + r.x * scale, py: cy - r.y * scale };
+        });
+
+        const rn = rotateVec(q.nx, q.ny, q.nz, cosX, sinX, cosY, sinY);
+        // Two-sided diffuse + specular shading
+        const ndotl = Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+        const shade = 0.35 + 0.65 * ndotl;
+
         return {
-          px: cx + x1 * scale,
-          py: cy - y2 * scale,
-          z: z2,
-          sign: p.sign,
-          shell: p.shell,
-          scale
+          projPts,
+          z: sumZ * 0.25,
+          shade,
+          sign: q.sign,
+          shell: q.shell
         };
       });
 
-      projected.sort((a, b) => b.z - a.z);
+      // Painter's algorithm sort (back to front)
+      renderList.sort((a, b) => b.z - a.z);
 
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx - 120, cy); ctx.lineTo(cx + 120, cy);
-      ctx.moveTo(cx, cy - 110); ctx.lineTo(cx, cy + 110);
-      ctx.stroke();
+      renderList.forEach(q => {
+        const alpha = q.shell === 0 ? 0.92 : 0.65;
+        if (q.sign > 0) {
+          const r = Math.round(25 * q.shade);
+          const g = Math.round(185 * q.shade + 25);
+          const b = Math.round(255 * q.shade);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          ctx.strokeStyle = `rgba(125, 211, 252, ${0.22 * q.shade})`;
+        } else {
+          const r = Math.round(250 * q.shade + 5);
+          const g = Math.round(145 * q.shade + 15);
+          const b = Math.round(20 * q.shade);
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          ctx.strokeStyle = `rgba(253, 186, 116, ${0.22 * q.shade})`;
+        }
 
-      projected.forEach(pt => {
-        const baseAlpha = pt.shell === 0 ? 0.92 : 0.55;
-        const alpha = Math.max(0.15, Math.min(baseAlpha, (130 - pt.z) / 210));
-        ctx.fillStyle = pt.sign > 0
-          ? `rgba(56, 189, 248, ${alpha})`
-          : `rgba(245, 158, 11, ${alpha})`;
+        ctx.lineWidth = 0.55;
         ctx.beginPath();
-        ctx.arc(pt.px, pt.py, (pt.shell === 0 ? 1.85 : 1.4) * pt.scale, 0, Math.PI * 2);
+        ctx.moveTo(q.projPts[0].px, q.projPts[0].py);
+        ctx.lineTo(q.projPts[1].px, q.projPts[1].py);
+        ctx.lineTo(q.projPts[2].px, q.projPts[2].py);
+        ctx.lineTo(q.projPts[3].px, q.projPts[3].py);
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       });
 
       drawOscilloscope();
       requestAnimationFrame(renderLoop);
     }
 
-    buildHarmonicMesh(1, 0, 0);
+    buildHarmonicQuads(1, 0, 0);
     renderLoop();
 
     for (let n = 1; n <= 5; n++) {
