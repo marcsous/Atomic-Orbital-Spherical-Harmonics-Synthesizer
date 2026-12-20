@@ -60,6 +60,14 @@
       color: white;
       border: 1px solid #3f5275;
     }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.88rem;
+      color: var(--text);
+      cursor: pointer;
+    }
     button.stop-btn {
       background: #ef4444;
       color: white;
@@ -163,7 +171,7 @@
 <body>
 
   <h1>Atomic Orbital Spherical Harmonics Synthesizer</h1>
-  <p class="subtitle">1:1 Spherical Harmonic Spectral Decomposition: Every harmonic partial in the sound is generated directly from the orbital's 3D wave geometry.</p>
+  <p class="subtitle">Rigid 3D spherical harmonic rendering and coupled Web Audio synthesis for hydrogenic orbitals (n = 1 to 5).</p>
 
   <div class="top-grid">
     <div class="controls">
@@ -176,18 +184,26 @@
         <div class="control-group">
           <label for="modeSelect">Synthesis Mode</label>
           <select id="modeSelect">
-            <option value="coupled">1:1 Spherical Harmonic Spectrum (Full Angular + Radial)</option>
+            <option value="angular">Pure Spherical Harmonic Y_l^m (2px = 3px = 4px)</option>
+            <option value="full">Full Hydrogenic (Angular Y_l^m + Radial Shells)</option>
             <option value="pure">Pure Fundamental Only (1f Sine Wave)</option>
           </select>
         </div>
       </div>
 
-      <div class="status" id="statusText">Click any orbital below to decompose its spherical harmonic into coupled audio partials and 3D geometry.</div>
+      <div class="control-row">
+        <label class="checkbox-label">
+          <input type="checkbox" id="cutawayToggle" />
+          3D Cutaway Cross-Section (Reveal internal radial nodes)
+        </label>
+      </div>
+
+      <div class="status" id="statusText">Click any orbital below to render its 3D spherical harmonic and play its coupled audio spectrum.</div>
       <div class="partial-list" id="partialList">Harmonic Partials: Waiting for orbital selection...</div>
 
       <div class="control-row">
         <button class="stop-btn" id="stopBtn">Stop Audio</button>
-        <span style="font-size: 0.82rem; color: var(--muted);">Drag the 3D shape to rotate • Audio ripples the 3D lobes live</span>
+        <span style="font-size: 0.82rem; color: var(--muted);">Drag the 3D shape to rotate manually</span>
       </div>
     </div>
 
@@ -207,9 +223,10 @@
     let audioCtx = null;
     let analyser = null;
     let activeNodes = [];
+    let activeOscillators = [];
     let activeBtn = null;
     let currentPartials = [];
-    let currentOrbital = { n: 1, l: 0, ml: 0 };
+    let currentOrbital = { n: 1, l: 0, ml: 0, name: '1s' };
 
     const subshellNames = ['s', 'p', 'd', 'f', 'g'];
     const magneticOrbitals = {
@@ -252,11 +269,30 @@
     const baseFreqInput = document.getElementById('baseFreq');
     const freqVal = document.getElementById('freqVal');
     const modeSelect = document.getElementById('modeSelect');
+    const cutawayToggle = document.getElementById('cutawayToggle');
     const statusText = document.getElementById('statusText');
     const partialList = document.getElementById('partialList');
 
+    // Live real-time frequency slider update
     baseFreqInput.addEventListener('input', () => {
-      freqVal.textContent = baseFreqInput.value;
+      const f0 = parseFloat(baseFreqInput.value);
+      freqVal.textContent = f0;
+      if (audioCtx && activeOscillators.length > 0) {
+        activeOscillators.forEach(item => {
+          item.osc.frequency.setTargetAtTime(f0 * item.ratio, audioCtx.currentTime, 0.015);
+        });
+        partialList.textContent = 'Active Spectrum: ' + currentPartials.map(p => `${(f0 * p.ratio).toFixed(1)}Hz [${p.label}]`).join(' • ');
+      }
+    });
+
+    modeSelect.addEventListener('change', () => {
+      if (activeBtn) {
+        playOrbital(currentOrbital.n, currentOrbital.l, currentOrbital.ml, currentOrbital.name, activeBtn);
+      }
+    });
+
+    cutawayToggle.addEventListener('change', () => {
+      buildHarmonicMesh(currentOrbital.n, currentOrbital.l, currentOrbital.ml);
     });
 
     function stopAudio() {
@@ -265,6 +301,7 @@
         try { node.disconnect(); } catch (e) {}
       });
       activeNodes = [];
+      activeOscillators = [];
       if (activeBtn) {
         activeBtn.classList.remove('playing');
         activeBtn = null;
@@ -274,17 +311,16 @@
 
     document.getElementById('stopBtn').addEventListener('click', stopAudio);
 
-    // Derive rich harmonic partials directly from the spherical harmonic polynomial powers & nodes
     function computeHarmonicSpectrum(n, l, ml, mode) {
       const partials = [{ ratio: 1.0, amp: 1.0, label: '1f (Fundamental)' }];
       if (mode === 'pure') return partials;
 
       const absM = Math.abs(ml);
-      const polarNodes = l - absM;        // Nodal cones in theta
-      const azimuthalNodes = absM;        // Nodal planes in phi
-      const radialNodes = n - l - 1;      // Concentric spherical nodes
+      const polarNodes = l - absM;
+      const azimuthalNodes = absM;
+      const radialNodes = n - l - 1;
 
-      // 1. Azimuthal lobes (cos(m*phi) / sin(m*phi)) -> Strong 2m and 4m harmonic series
+      // Angular spherical harmonic Y_l^m partials
       for (let mStep = 1; mStep <= azimuthalNodes; mStep++) {
         const harmonicOrder = mStep * 2;
         const stereoSplit = ml >= 0 ? 1 + (0.004 * mStep) : 1 - (0.004 * mStep);
@@ -293,7 +329,6 @@
           amp: 0.72 / Math.sqrt(mStep),
           label: `${harmonicOrder}f (Azimuthal m=${mStep})`
         });
-        // Add upper octave shimmer for sharp cloverleaf lobes
         partials.push({
           ratio: (harmonicOrder * 2 + 1) * stereoSplit,
           amp: 0.34 / mStep,
@@ -301,7 +336,6 @@
         });
       }
 
-      // 2. Polar Legendre polynomial powers P_l^m(cos theta) -> Odd & non-integer modal partials
       for (let pStep = 1; pStep <= polarNodes; pStep++) {
         const order = 2 * pStep + 1;
         partials.push({
@@ -309,7 +343,6 @@
           amp: 0.65 / Math.sqrt(pStep),
           label: `${order}f (Polar cone ${pStep})`
         });
-        // Cross-coupling between polar and azimuthal modes
         if (azimuthalNodes > 0) {
           const cross = order + azimuthalNodes;
           partials.push({
@@ -320,7 +353,6 @@
         }
       }
 
-      // 3. Zonal (ml = 0) ring/torus richness (e.g., dz2, fz3, gz4)
       if (l > 0 && ml === 0) {
         for (let k = 1; k <= l; k++) {
           partials.push({
@@ -331,19 +363,21 @@
         }
       }
 
-      // 4. Radial shells (n - l - 1) -> High-frequency crystalline overtones & subtle beating
-      for (let r = 1; r <= radialNodes; r++) {
-        const radRatio = (l + r + 2) * 1.5;
-        partials.push({
-          ratio: radRatio,
-          amp: 0.42 / r,
-          label: `${radRatio.toFixed(1)}f (Radial shell ${r})`
-        });
-        partials.push({
-          ratio: 1.0 + (r * 0.008),
-          amp: 0.35 / r,
-          label: `1f+${(r*0.8).toFixed(1)}% (Shell beat)`
-        });
+      // Include radial shell harmonics only when 'full' hydrogenic mode is selected
+      if (mode === 'full') {
+        for (let r = 1; r <= radialNodes; r++) {
+          const radRatio = (l + r + 2) * 1.5;
+          partials.push({
+            ratio: radRatio,
+            amp: 0.42 / r,
+            label: `${radRatio.toFixed(1)}f (Radial shell ${r})`
+          });
+          partials.push({
+            ratio: 1.0 + (r * 0.008),
+            amp: 0.35 / r,
+            label: `1f+${(r * 0.8).toFixed(1)}% (Shell beat)`
+          });
+        }
       }
 
       return partials;
@@ -351,7 +385,7 @@
 
     function playOrbital(n, l, ml, name, btn) {
       stopAudio();
-      currentOrbital = { n, l, ml };
+      currentOrbital = { n, l, ml, name };
       buildHarmonicMesh(n, l, ml);
 
       if (!audioCtx) {
@@ -389,7 +423,6 @@
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f0 * p.ratio, audioCtx.currentTime);
 
-        // Slight stereo width spread for higher harmonics
         const subPan = audioCtx.createStereoPanner();
         const spread = (idx % 2 === 0 ? 1 : -1) * Math.min(0.6, idx * 0.08) * (ml === 0 ? 0.3 : 1);
         subPan.pan.setValueAtTime(spread, audioCtx.currentTime);
@@ -400,7 +433,9 @@
         gain.connect(subPan);
         subPan.connect(panner);
         osc.start();
+
         activeNodes.push(osc, gain, subPan);
+        activeOscillators.push({ osc, ratio: p.ratio });
       });
 
       activeNodes.push(panner, masterGain);
@@ -409,11 +444,11 @@
 
       const absM = Math.abs(ml);
       const polarNodes = l - absM;
-      statusText.textContent = `Playing ${name}: ${currentPartials.length} coupled partials | Polar nodes (θ)=${polarNodes}, Azimuthal nodes (φ)=${absM}, Radial nodes=${radialNodes}`;
+      statusText.textContent = `Playing ${name}: ${currentPartials.length} partials | Polar nodes (θ)=${polarNodes}, Azimuthal nodes (φ)=${absM}, Radial nodes=${radialNodes}`;
       partialList.textContent = 'Active Spectrum: ' + currentPartials.map(p => `${(f0 * p.ratio).toFixed(1)}Hz [${p.label}]`).join(' • ');
     }
 
-    // --- 3D SPHERICAL HARMONIC + RADIAL MESH RENDERER ---
+    // --- RIGID 3D SPHERICAL HARMONIC RENDERER ---
     const canvas = document.getElementById('harmCanvas');
     const ctx = canvas.getContext('2d');
     const scopeCanvas = document.getElementById('scopeCanvas');
@@ -466,8 +501,9 @@
 
     function buildHarmonicMesh(n, l, ml) {
       meshPoints = [];
-      const thetaSteps = 44;
-      const phiSteps = 72;
+      const thetaSteps = 46;
+      const phiSteps = 76;
+      const cutaway = cutawayToggle.checked;
       const radialNodes = n - l - 1;
       let maxVal = 0.0001;
 
@@ -476,14 +512,15 @@
         const theta = (i / thetaSteps) * Math.PI;
         for (let j = 0; j < phiSteps; j++) {
           const phi = (j / phiSteps) * 2 * Math.PI;
+          // Slice front quadrant open only when cutaway mode is checked
+          if (cutaway && phi > 0.25 && phi < 1.85) continue;
           const val = realSphericalHarmonic(l, ml, theta, phi);
           if (Math.abs(val) > maxVal) maxVal = Math.abs(val);
           raw.push({ theta, phi, val });
         }
       }
 
-      // Outer spherical harmonic shell + nested inner radial shells when n - l - 1 > 0
-      const totalShells = radialNodes + 1;
+      const totalShells = cutaway ? (radialNodes + 1) : 1;
       for (let s = 0; s < totalShells; s++) {
         const shellScale = 1.0 - (s * (0.55 / Math.max(1, totalShells)));
         const phaseFlip = (s % 2 === 0) ? 1 : -1;
@@ -496,8 +533,6 @@
           const z = r * Math.sin(pt.theta) * Math.sin(pt.phi);
           meshPoints.push({
             x, y, z,
-            theta: pt.theta,
-            phi: pt.phi,
             sign: (pt.val * phaseFlip) >= 0 ? 1 : -1,
             shell: s
           });
@@ -548,38 +583,18 @@
 
     function renderLoop() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (!isDragging) rotY += 0.012;
+      if (!isDragging) rotY += 0.01;
 
-      // Measure live audio energy to vibrate the 3D harmonic surface in sync with the partials
-      let audioPulse = 0;
-      if (analyser && activeNodes.length > 0) {
-        const freqData = new Uint8Array(analyser.frequencyBinCount);
-        analyser.getByteFrequencyData(freqData);
-        let sum = 0;
-        for (let i = 0; i < 64; i++) sum += freqData[i];
-        audioPulse = (sum / (64 * 255)) * 0.16;
-      }
-
-      const t = performance.now() * 0.008;
       const cx = canvas.width / 2;
       const cy = canvas.height / 2;
       const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
       const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
 
       const projected = meshPoints.map(p => {
-        // Live harmonic standing-wave ripple along theta & phi driven by active audio
-        const ripple = audioPulse > 0
-          ? 1 + audioPulse * Math.sin((currentOrbital.l + 1) * p.theta + t) * Math.cos((Math.abs(currentOrbital.ml) + 1) * p.phi - t)
-          : 1;
-
-        const px0 = p.x * ripple;
-        const py0 = p.y * ripple;
-        const pz0 = p.z * ripple;
-
-        const x1 = px0 * cosY - pz0 * sinY;
-        const z1 = pz0 * cosY + px0 * sinY;
-        const y2 = py0 * cosX - z1 * sinX;
-        const z2 = z1 * cosX + py0 * sinX;
+        const x1 = p.x * cosY - p.z * sinY;
+        const z1 = p.z * cosY + p.x * sinY;
+        const y2 = p.y * cosX - z1 * sinX;
+        const z2 = z1 * cosX + p.y * sinX;
 
         const scale = 260 / (260 + z2);
         return {
@@ -602,13 +617,13 @@
       ctx.stroke();
 
       projected.forEach(pt => {
-        const baseAlpha = pt.shell === 0 ? 0.92 : 0.45;
+        const baseAlpha = pt.shell === 0 ? 0.92 : 0.55;
         const alpha = Math.max(0.15, Math.min(baseAlpha, (130 - pt.z) / 210));
         ctx.fillStyle = pt.sign > 0
           ? `rgba(56, 189, 248, ${alpha})`
           : `rgba(245, 158, 11, ${alpha})`;
         ctx.beginPath();
-        ctx.arc(pt.px, pt.py, (pt.shell === 0 ? 1.85 : 1.3) * pt.scale, 0, Math.PI * 2);
+        ctx.arc(pt.px, pt.py, (pt.shell === 0 ? 1.85 : 1.4) * pt.scale, 0, Math.PI * 2);
         ctx.fill();
       });
 
