@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atomic Orbital Spherical Harmonics Synthesizer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --active: #22c55e;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+      line-height: 1.5;
+    }
+    h1 { margin-bottom: 0.25rem; font-size: 1.75rem; }
+    p.subtitle { color: var(--muted); margin-top: 0; margin-bottom: 1.5rem; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      background: var(--card);
+      padding: 1rem 1.25rem;
+      border-radius: 10px;
+      margin-bottom: 1.5rem;
+      align-items: center;
+    }
+    .control-group { display: flex; flex-direction: column; gap: 0.25rem; }
+    label { font-size: 0.85rem; color: var(--muted); }
+    button.stop-btn {
+      background: #ef4444;
+      color: white;
+      border: none;
+      padding: 0.6rem 1.2rem;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-left: auto;
+    }
+    button.stop-btn:hover { background: #dc2626; }
+    .shell-section {
+      background: var(--card);
+      padding: 1rem 1.25rem;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+    }
+    .shell-title {
+      font-weight: 700;
+      margin-bottom: 0.75rem;
+      color: var(--accent);
+      font-size: 1.05rem;
+    }
+    .subshell-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+      align-items: center;
+    }
+    .subshell-label {
+      width: 48px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .orb-btn {
+      background: #334155;
+      color: var(--text);
+      border: 1px solid #475569;
+      padding: 0.4rem 0.7rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.15s;
+    }
+    .orb-btn:hover { background: var(--accent-hover); border-color: var(--accent); }
+    .orb-btn.playing {
+      background: var(--active);
+      color: #052e16;
+      font-weight: 700;
+      border-color: #4ade80;
+    }
+    .status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Atomic Orbital Spherical Harmonics Synthesizer</h1>
+  <p class="subtitle">Sonification of hydrogenic orbitals (n = 1 to 5) with constant fundamental pitch across shells.</p>
+
+  <div class="controls">
+    <div class="control-group">
+      <label for="baseFreq">Base Fundamental Frequency: <span id="freqVal">220</span> Hz</label>
+      <input type="range" id="baseFreq" min="110" max="440" step="1" value="220" />
+    </div>
+
+    <div class="control-group">
+      <label for="modeSelect">Synthesis Mode</label>
+      <select id="modeSelect" style="padding: 0.4rem; border-radius: 6px; background: #334155; color: white; border: 1px solid #475569;">
+        <option value="blended">Blended Spherical Harmonics (Angular + Radial Nodes)</option>
+        <option value="pure">Pure Fundamental Only (1f Sine Wave)</option>
+      </select>
+    </div>
+
+    <button class="stop-btn" id="stopBtn">Stop Audio</button>
+  </div>
+
+  <div id="orbitalContainer"></div>
+  <div class="status" id="statusText">Click any orbital button to synthesize its harmonic profile.</div>
+
+  <script>
+    let audioCtx = null;
+    let activeNodes = [];
+    let activeBtn = null;
+
+    const subshellNames = ['s', 'p', 'd', 'f', 'g'];
+    const magneticOrbitals = {
+      0: [{ label: 's', ml: 0 }],
+      1: [
+        { label: 'pz', ml: 0 },
+        { label: 'px', ml: 1 },
+        { label: 'py', ml: -1 }
+      ],
+      2: [
+        { label: 'dz²', ml: 0 },
+        { label: 'dxz', ml: 1 },
+        { label: 'dyz', ml: -1 },
+        { label: 'dx²-y²', ml: 2 },
+        { label: 'dxy', ml: -2 }
+      ],
+      3: [
+        { label: 'fz³', ml: 0 },
+        { label: 'fxz²', ml: 1 },
+        { label: 'fyz²', ml: -1 },
+        { label: 'fz(x²-y²)', ml: 2 },
+        { label: 'fxyz', ml: -2 },
+        { label: 'fx(x²-3y²)', ml: 3 },
+        { label: 'fy(3x²-y²)', ml: -3 }
+      ],
+      4: [
+        { label: 'gz⁴', ml: 0 },
+        { label: 'gxz³', ml: 1 },
+        { label: 'gyz³', ml: -1 },
+        { label: 'gz²(x²-y²)', ml: 2 },
+        { label: 'gxy z²', ml: -2 },
+        { label: 'gxz(x²-3y²)', ml: 3 },
+        { label: 'gyz(3x²-y²)', ml: -3 },
+        { label: 'g(x⁴-6x²y²+y⁴)', ml: 4 },
+        { label: 'gxy(x²-y²)', ml: -4 }
+      ]
+    };
+
+    const container = document.getElementById('orbitalContainer');
+    const baseFreqInput = document.getElementById('baseFreq');
+    const freqVal = document.getElementById('freqVal');
+    const modeSelect = document.getElementById('modeSelect');
+    const statusText = document.getElementById('statusText');
+
+    baseFreqInput.addEventListener('input', () => {
+      freqVal.textContent = baseFreqInput.value;
+    });
+
+    function stopAudio() {
+      activeNodes.forEach(node => {
+        try { node.stop(); } catch (e) {}
+        try { node.disconnect(); } catch (e) {}
+      });
+      activeNodes = [];
+      if (activeBtn) {
+        activeBtn.classList.remove('playing');
+        activeBtn = null;
+      }
+      statusText.textContent = 'Audio stopped.';
+    }
+
+    document.getElementById('stopBtn').addEventListener('click', stopAudio);
+
+    function playOrbital(n, l, ml, name, btn) {
+      stopAudio();
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      const f0 = parseFloat(baseFreqInput.value);
+      const mode = modeSelect.value;
+      const radialNodes = n - l - 1;
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+      masterGain.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.08);
+      masterGain.connect(audioCtx.destination);
+
+      // Stereo pan derived from magnetic quantum number ml orientation
+      const panner = audioCtx.createStereoPanner();
+      const maxL = Math.max(1, l);
+      panner.pan.setValueAtTime((ml / maxL) * 0.75, audioCtx.currentTime);
+      panner.connect(masterGain);
+
+      // Build partials: fundamental + angular harmonics (l) + radial node partials
+      const partials = [{ ratio: 1, amp: 1.0 }];
+
+      if (mode === 'blended') {
+        // Angular momentum overtones (1 to l)
+        for (let k = 1; k <= l; k++) {
+          const detune = ml * 0.003 * k;
+          partials.push({
+            ratio: (k + 1) + detune,
+            amp: 0.45 / k
+          });
+        }
+        // Subtle high-order shimmer for radial nodes (n - l - 1)
+        for (let r = 1; r <= radialNodes; r++) {
+          partials.push({
+            ratio: 1 + (l + r + 1) * 0.5,
+            amp: 0.15 / r
+          });
+        }
+      }
+
+      const totalAmp = partials.reduce((sum, p) => sum + p.amp, 0);
+
+      partials.forEach(p => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f0 * p.ratio, audioCtx.currentTime);
+        gain.gain.setValueAtTime(p.amp / totalAmp, audioCtx.currentTime);
+
+        osc.connect(gain);
+        gain.connect(panner);
+        osc.start();
+        activeNodes.push(osc, gain);
+      });
+
+      activeNodes.push(panner, masterGain);
+      btn.classList.add('playing');
+      activeBtn = btn;
+      statusText.textContent = `Playing ${name} (n=${n}, l=${l}, ml=${ml}, radial nodes=${radialNodes}) at ${f0} Hz fundamental.`;
+    }
+
+    // Build UI for shells n=1 to n=5
+    for (let n = 1; n <= 5; n++) {
+      const section = document.createElement('div');
+      section.className = 'shell-section';
+
+      const title = document.createElement('div');
+      title.className = 'shell-title';
+      title.textContent = `Shell n = ${n}`;
+      section.appendChild(title);
+
+      for (let l = 0; l < n; l++) {
+        const row = document.createElement('div');
+        row.className = 'subshell-row';
+
+        const subLabel = document.createElement('div');
+        subLabel.className = 'subshell-label';
+        subLabel.textContent = `${n}${subshellNames[l]}`;
+        row.appendChild(subLabel);
+
+        magneticOrbitals[l].forEach(orb => {
+          const fullName = `${n}${orb.label}`;
+          const btn = document.createElement('button');
+          btn.className = 'orb-btn';
+          btn.textContent = fullName;
+          btn.addEventListener('click', () => playOrbital(n, l, orb.ml, fullName, btn));
+          row.appendChild(btn);
+        });
+
+        section.appendChild(row);
+      }
+
+      container.appendChild(section);
+    }
+  </script>
+</body>
+</html>
